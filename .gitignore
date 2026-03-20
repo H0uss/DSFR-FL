@@ -1,0 +1,5 @@
+.ipynb_checkpoints
+outputs
+data
+conf
+__pycache__/
