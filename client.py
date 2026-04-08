@@ -4,13 +4,12 @@ import torch
 from torch.utils.data import TensorDataset, DataLoader
 from sklearn.metrics.pairwise import cosine_similarity
 
+from augmentation_attacks import augment_gaussian_perturbation, augment_mixup, augment_smote
 from models import train
 
 
-
-
 class Client():
-    def __init__(self, id ,trainloader, valloader, model, cfg, is_selfish):
+    def __init__(self, id ,trainloader, valloader, model, cfg, is_selfish, attack_method):
         self.id = id # client id
 
 
@@ -25,6 +24,7 @@ class Client():
         self.cfg = cfg
 
         self.is_selfish = is_selfish
+        self.attack_method = attack_method
         self.active = 1
         self.sensitivity = []
 
@@ -70,6 +70,7 @@ class Client():
         self.train_data = self.loaders[0]
         self.data_size = len(self.train_data.dataset)
         self.loaders = self.loaders[1:]
+        self.baseline_data = self.loaders[0]
 
 
     
@@ -147,9 +148,23 @@ class Client():
             except:
                 pass
         else:
-            self.train_data = self.cosine_diverse_concat(self.train_data, self.train_data) 
-            self.data_size = len(self.train_data.dataset)
-       
+            if self.attack_method == "duplicate":
+                self.train_data = self.cosine_diverse_concat(self.train_data, self.train_data) 
+                self.data_size = len(self.train_data.dataset)
+            elif self.attack_method == "gaussian":
+                augmented_data = augment_gaussian_perturbation(self.baseline_data)
+                self.train_data = self.concatenate_loaders(self.train_data, augmented_data)
+                self.data_size = len(self.train_data.dataset)
+            elif self.attack_method == "smote":
+                augmented_data = augment_smote(self.baseline_data)
+                self.train_data = self.concatenate_loaders(self.train_data, augmented_data)
+                self.data_size = len(self.train_data.dataset)
+            elif self.attack_method == "mixup":
+                augmented_data = augment_mixup(self.baseline_data)
+                self.train_data = self.concatenate_loaders(self.train_data, augmented_data)
+                self.data_size = len(self.train_data.dataset)
+
+
 
     def fit(self, criterion, device):
         self.base_model = copy.deepcopy(self.model)
@@ -160,7 +175,7 @@ class Client():
             weight_decay=self.cfg.train_config['weight_decay']
                                     )   
         epsilon = self.cfg.train_config['epsilon']
-        end_time  = train(self.model, criterion ,self.train_data, self.valloader ,optim, epsilon ,device)
+        end_time  = train(self.model, criterion ,self.train_data, self.valloader ,optim, epsilon ,self.cfg.num_epochs, device)
         
         self.delta = [new - old for new, old in zip(self.model.parameters(),self.base_model.parameters())]
 
@@ -183,7 +198,7 @@ def spawn_clients(trainloaders, valloaders ,model,cfg):
             is_selfish = 1
         else:
             is_selfish = 0
-        cc = Client(id ,trainloader_,valloader_, model ,cfg, is_selfish)
+        cc = Client(id ,trainloader_,valloader_, model ,cfg, is_selfish, cfg.attack_method)
         cc.divide_data()
         id+=1
         clients.append(cc)

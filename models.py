@@ -245,24 +245,24 @@ def validate(net, criterion, validloader, device):
     with torch.no_grad():
         for data, labels in validloader:
             #data, labels = data.to(device), labels.to(device)
-            data, labels = data.to(device), labels.view(-1, 1).to(device)
+            data, labels = data.to(device), labels.view(-1, 1).float().to(device)
             predict = net(data)
             loss = criterion(predict, labels)
             total_loss += loss.item()
 
     return total_loss / len(validloader)
 
-def train(net, criterion, trainloader, validloader, optimizer, epsilon ,device):
+def train(net, criterion, trainloader, validloader, optimizer, epsilon , num_epochs,device):
     start_time = time.time()  # Record the start time
     i = 0
     best_val_loss = float('inf')
     net.to(device)
-    while True:
+    for epoch in range(num_epochs):
         for data, labels in trainloader:
             i += 1
             net.train()
             #data, labels = data.to(device), labels.to(device)
-            data, labels = data.to(device), labels.view(-1, 1).to(device)
+            data, labels = data.to(device), labels.view(-1, 1).float().to(device)
             #print(data)
             optimizer.zero_grad()
             predict = net(data)
@@ -271,17 +271,9 @@ def train(net, criterion, trainloader, validloader, optimizer, epsilon ,device):
             optimizer.step()
 
             # Check if the elapsed time has reached the maximum time
+    return time.time() - start_time
             
-        # Validate the model on the validation set
-        val_loss = validate(net, criterion, trainloader, device)
-        #print(val_loss)
-        # Check for convergence
-        if abs(val_loss - best_val_loss) <=  epsilon:
-            end_time = time.time()
-            elapsed_time = end_time - start_time
-            return elapsed_time
-
-        best_val_loss = min(best_val_loss, val_loss)
+        
 
     
 
@@ -294,7 +286,7 @@ def evaluate_model(model, dataloader, device, task_type, loss_fn):
     with torch.no_grad():
         for inputs, labels in dataloader:
             #inputs, labels = inputs.to(device), labels.to(device)
-            inputs, labels = inputs.to(device), labels.view(-1, 1).to(device)
+            inputs, labels = inputs.to(device), labels.view(-1, 1).float().to(device)
             outputs = model(inputs)
             #loss = loss_fn(outputs, labels.view(-1))
             loss = loss_fn(outputs, labels)
